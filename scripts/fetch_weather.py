@@ -7,7 +7,7 @@ Output (compact, for Udon's VRCJson):
              "days": [{"date": "2026-11-28", "code": 61, "max": 14.1, "min": 7.0, "pop": 60}, {...tomorrow}]}, ...]}
 "code" is the WMO weather code Open-Meteo uses (0 clear, 1-3 cloudy, 45/48 fog, 51-67 rain, 71-77 snow, 80-82 showers,
 85-86 snow showers, 95-99 thunder)."""
-import json, os, sys, urllib.parse, urllib.request
+import json, os, sys, time, urllib.error, urllib.parse, urllib.request
 
 CITIES = [("sapporo", "札幌", 43.0618, 141.3545), ("sendai", "仙台", 38.2682, 140.8694), ("tokyo", "東京", 35.6895, 139.6917),
           ("nagoya", "名古屋", 35.1815, 136.9066), ("osaka", "大阪", 34.6937, 135.5023), ("hiroshima", "広島", 34.3853, 132.4553),
@@ -20,8 +20,15 @@ def main(out_dir):
          "timezone": "Asia/Tokyo", "forecast_days": 2}
     url = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(q)
     req = urllib.request.Request(url, headers={"User-Agent": "alicees-weather (GitHub Actions)"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        data = json.load(r)
+    for attempt in range(5):   # Open-Meteo sometimes times out on the TLS handshake from the runners: retry with a backoff
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = json.load(r)
+            break
+        except (urllib.error.URLError, TimeoutError) as e:
+            print("attempt", attempt + 1, "failed:", e)
+            if attempt == 4: raise
+            time.sleep(15 * (attempt + 1))
     if isinstance(data, dict): data = [data]
     cities = []
     for (cid, name, _, _), d in zip(CITIES, data):
